@@ -261,8 +261,10 @@
 <!-- SDK FIREBASE REALTIME DATABASE -->
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getDatabase, ref, onChildAdded } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+    // Menggunakan Firebase Cloud Messaging di sisi klien Capacitor
+    import { PushNotifications } from '@capacitor/push-notifications';
 
+    // Inisialisasi Firebase Web standar untuk database admin lu
     const firebaseConfig = {
         apiKey: "AIzaSyByXv08gFFtlW5cStMaOjFEkK-EybTFzA8",
         authDomain: "chat-samudev.firebaseapp.com",
@@ -274,52 +276,50 @@
     };
 
     const app = initializeApp(firebaseConfig);
-    const db = getDatabase(app);
 
-    // Fungsi otomatis untuk memicu Notifikasi Asli Android (Status Bar)
-    async function triggerSystemNotification(title, body) {
-        try {
-            const LocalNotifications = window.Capacitor?.Plugins?.LocalNotifications;
-            if (LocalNotifications) {
-                // Minta izin otomatis ke user saat pertama kali nerima/buka
-                const perm = await LocalNotifications.requestPermissions();
-                if (perm.display === 'granted') {
-                    await LocalNotifications.schedule({
-                        notifications: [
-                            {
-                                title: title,
-                                body: body,
-                                id: new Date().getTime(),
-                                schedule: { at: new Date(Date.now() + 100) },
-                                sound: null,
-                                smallIcon: "ic_stat_icon_config_sample", // Ikon default status bar
-                                iconColor: "#eab308"
-                            }
-                        ]
-                    });
-                }
+    // Fungsi Registrasi Push Notification Native Android
+    const initPush = () => {
+        // Minta izin ke user saat aplikasi pertama kali dibuka
+        PushNotifications.requestPermissions().then(result => {
+            if (result.receive === 'granted') {
+                // Daftarkan device ke layanan push
+                PushNotifications.register();
+            } else {
+                console.log("Izin push notification ditolak pengguna");
             }
-        } catch (e) {
-            console.error("Gagal memunculkan notifikasi sistem:", e);
-        }
-    }
+        });
 
-    // Mendengarkan data broadcast dari Firebase secara real-time
-    const notifRef = ref(db, 'broadcast_notifications');
-    onChildAdded(notifRef, (snapshot) => {
-        const data = snapshot.val();
-        if (data && data.title && data.message) {
-            // 1. Munculkan modal di dalam web/APK (biar interaktif)
-            if (typeof showBroadcastModal === 'function') {
-                showBroadcastModal(data.title, data.message);
-            }
-            // 2. Tembak langsung ke Status Bar HP Android
-            triggerSystemNotification(data.title, data.message);
+        // Tangkap ketika token FCM berhasil digenerate
+        PushNotifications.addListener('registration', (token) => {
+            console.log('FCM Token Berhasil Didapat: ' + token.value);
+            // Token inilah yang nanti disimpan ke database Firebase lu untuk ditargetkan
+        });
+
+        // Tangkap Error Registrasi
+        PushNotifications.addListener('registrationError', (error) => {
+            console.error('Error saat registrasi push: ' + JSON.stringify(error));
+        });
+
+        // 🔔 INI UTAMA: Saat ada notifikasi masuk dari server/FCM secara native di status bar atas
+        PushNotifications.addListener('pushNotificationReceived', (notification) => {
+            console.log('Notifikasi diterima di Foreground: ', notification);
+            // Android otomatis merender banner ala GoPay di status bar berdasarkan payload dari server!
+        });
+
+        // Aksi ketika banner notifikasi diklik oleh user
+        PushNotifications.addListener('pushNotificationActionPerformed', (notification) => {
+            console.log('Notifikasi diklik user: ', notification.notification);
+        });
+    };
+
+    // Jalankan inisialisasi pas halaman siap
+    window.addEventListener('DOMContentLoaded', () => {
+        if (window.Capacitor) {
+            initPush();
         }
     });
 </script>
 
-</script>
 
 <script>
     const videoElement = document.getElementById('webcam');
